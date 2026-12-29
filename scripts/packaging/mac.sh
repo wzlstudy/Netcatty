@@ -37,7 +37,7 @@ cp target/release/macos_recovery "$v/Resources/ShipIt"
 ln -s A "$fw/Versions/Current"
 ln -s Versions/Current/Resources "$fw/Resources"
 ln -s Versions/Current/Squirrel "$fw/Squirrel"
-printf 'void netcatty_recovery(void) {}\n' | clang -dynamiclib -x c - -o "$v/Squirrel" -install_name @rpath/Squirrel.framework/Versions/A/Squirrel
+printf 'void netcatty_recovery(void) {}\n' | clang -dynamiclib -mmacosx-version-min=12.0 -x c - -o "$v/Squirrel" -install_name @rpath/Squirrel.framework/Versions/A/Squirrel
 plist="$v/Resources/Info.plist"
 plutil -create xml1 "$plist"
 plutil -insert CFBundleIdentifier -string com.netcatty.app.recovery "$plist"

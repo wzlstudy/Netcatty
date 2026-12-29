@@ -16,6 +16,7 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 MAC = sys.platform == "darwin"
+MACOS_MINIMUM = "12.0"
 WINDOWS = os.name == "nt" or bool(os.getenv("MSYSTEM"))
 OS = "darwin" if MAC else "win32" if WINDOWS else "linux"
 ARCH = {"arm64": "arm64", "aarch64": "arm64", "amd64": "x64", "x86_64": "x64"}[platform.machine().lower()]
@@ -77,6 +78,12 @@ def stage_mac_tls(stage: Path, required: set[str]):
             crypto, = re.findall(r"(?m)^\s+(.*/libcrypto\.[34]\.dylib) \(", linked)
             args += ["-change", crypto, "@loader_path/libcrypto.dylib"]
         subprocess.run([*args, dest], check=True)
+        # Homebrew bottles record the runner's macOS (15.0); declare the app's floor.
+        shown = subprocess.check_output(["/usr/bin/vtool", "-show-build", dest], text=True)
+        sdk = re.search(r"\bsdk (\d+(?:\.\d+)*)", shown)
+        subprocess.run(["/usr/bin/vtool", "-set-build-version", "macos", MACOS_MINIMUM,
+                        sdk.group(1) if sdk else MACOS_MINIMUM, "-replace",
+                        "-output", dest, dest], check=True)
         subprocess.run(["codesign", "--force", "--sign", "-", dest], check=True)
         linked = subprocess.check_output(["otool", "-L", dest], text=True)
         for line in linked.splitlines():
@@ -160,6 +167,7 @@ def main():
                                "CFBundleIconFile": "Netcatty.icns", "NetcattyVersion": version,
                                "CFBundleVersion": f"{short}fc{rc}" if rc else short,
                                "CFBundleShortVersionString": short,
+                               "LSMinimumSystemVersion": MACOS_MINIMUM,
                                # Let macOS reclaim large transient allocations immediately.
                                "LSEnvironment": {"MallocLargeCache": "0"},
                                "NSHighResolutionCapable": True}, info)

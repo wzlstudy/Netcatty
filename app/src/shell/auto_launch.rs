@@ -1,8 +1,10 @@
 //! OS auto-launch registration and `--hidden` cold-start helper (`SET-05`).
 
 use std::ffi::OsStr;
+#[cfg(any(test, target_os = "linux", target_os = "macos"))]
+use std::path::Path;
 #[cfg(any(test, target_os = "linux"))]
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 #[cfg(any(test, target_os = "linux"))]
 const DESKTOP_FILENAME: &str = "netcatty.desktop";
@@ -91,6 +93,70 @@ pub fn set_auto_launch_in_dir(
         std::fs::remove_file(&entry_path).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// Per-user LaunchAgent used on macOS 12, where `SMAppService` does not exist.
+#[cfg(any(test, target_os = "macos"))]
+const LAUNCH_AGENT_LABEL: &str = "com.netcatty.app";
+
+#[cfg(any(test, target_os = "macos"))]
+fn launch_agent_plist(exe: &Path) -> Result<String, String> {
+    let path = exe
+        .to_str()
+        .ok_or("Non-UTF-8 executable path for login startup")?;
+    if path.is_empty() || path.contains(['\n', '\r', '\0']) {
+        return Err("Invalid executable path for login startup".into());
+    }
+    let escaped = path
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    Ok(format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
+<plist version=\"1.0\">\n\
+<dict>\n\
+\t<key>Label</key>\n\
+\t<string>{LAUNCH_AGENT_LABEL}</string>\n\
+\t<key>ProgramArguments</key>\n\
+\t<array>\n\
+\t\t<string>{escaped}</string>\n\
+\t\t<string>--hidden</string>\n\
+\t</array>\n\
+\t<key>RunAtLoad</key>\n\
+\t<true/>\n\
+</dict>\n\
+</plist>\n"
+    ))
+}
+
+#[cfg(any(test, target_os = "macos"))]
+fn launch_agent_enabled(dir: &Path, exe: &Path) -> Result<bool, String> {
+    match std::fs::read_to_string(dir.join(format!("{LAUNCH_AGENT_LABEL}.plist"))) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error.to_string()),
+        Ok(content) => Ok(content == launch_agent_plist(exe)?),
+    }
+}
+
+#[cfg(any(test, target_os = "macos"))]
+fn set_launch_agent(dir: &Path, exe: &Path, enabled: bool) -> Result<(), String> {
+    let entry = dir.join(format!("{LAUNCH_AGENT_LABEL}.plist"));
+    if !enabled {
+        return match std::fs::remove_file(&entry) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error.to_string()),
+        };
+    }
+    let content = launch_agent_plist(exe)?;
+    if std::fs::read_to_string(&entry).ok().as_deref() == Some(content.as_str()) {
+        return Ok(());
+    }
+    std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+    let temporary = dir.join(format!(".{LAUNCH_AGENT_LABEL}.plist.tmp"));
+    std::fs::write(&temporary, content).map_err(|error| error.to_string())?;
+    std::fs::rename(&temporary, &entry).map_err(|error| error.to_string())
 }
 
 const UNSUPPORTED: &str = "Login startup is unavailable for this installation";
@@ -271,6 +337,30 @@ mod tests {
         assert!(started_hidden(["netcatty", "--hidden"]));
         assert!(!started_hidden(["netcatty", "--open-ssh", "ssh://host"]));
     }
+    #[test]
+    fn launch_agent_fallback_escapes_path_and_toggles_entry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("LaunchAgents");
+        let exe = Path::new("/Applications/Netcatty & <Friends>.app/Contents/MacOS/Netcatty");
+        assert_eq!(launch_agent_enabled(&dir, exe), Ok(false));
+        set_launch_agent(&dir, exe, true).unwrap();
+        assert_eq!(launch_agent_enabled(&dir, exe), Ok(true));
+        let content = std::fs::read_to_string(dir.join("com.netcatty.app.plist")).unwrap();
+        assert!(content.contains(
+            "<string>/Applications/Netcatty &amp; &lt;Friends&gt;.app/Contents/MacOS/Netcatty</string>"
+        ));
+        assert!(content.contains("<string>--hidden</string>"));
+        assert!(content.contains("<key>RunAtLoad</key>\n\t<true/>"));
+        // A different install path is not this app's login entry.
+        let other = Path::new("/Applications/Other.app/Contents/MacOS/Netcatty");
+        assert_eq!(launch_agent_enabled(&dir, other), Ok(false));
+        set_launch_agent(&dir, exe, false).unwrap();
+        assert_eq!(launch_agent_enabled(&dir, exe), Ok(false));
+        set_launch_agent(&dir, exe, false).unwrap();
+        assert!(launch_agent_plist(Path::new("/bad\npath")).is_err());
+        assert!(launch_agent_plist(Path::new("")).is_err());
+    }
+
     #[test]
     fn native_login_effective_state_and_cold_start_flags() {
         assert_eq!(os_auto_launch_enabled(), Ok(None));

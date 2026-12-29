@@ -105,6 +105,16 @@ The previous Electron build and test workflows are retained in [.github/electron
 | Windows x64 | NSIS, ZIP | Unsigned preview in a separate application directory. Use a disposable Windows user. |
 | Linux x86_64 and aarch64 | AppImage, DEB, RPM, pacman | Native packages for testing on isolated hosts. Verify desktop and system libraries on the target distribution. |
 
+### macOS minimum version
+
+macOS packages target macOS 12.0: `LSMinimumSystemVersion` in `Info.plist`,
+`MACOSX_DEPLOYMENT_TARGET` for Rust and Objective-C builds, the recording
+tools, and the bundled OpenSSL dylibs all declare that floor. On macOS 12 the
+login startup setting uses a per-user LaunchAgent
+(`~/Library/LaunchAgents/com.netcatty.app.plist`) because `SMAppService`
+requires macOS 13, and the embedded SSH host browser stays unavailable because
+`WKWebsiteDataStore.proxyConfigurations` requires macOS 14.
+
 ## First launch from Electron on Windows and Linux
 
 Test the packaged executable with a copy of a synthetic 1.2.4 profile and

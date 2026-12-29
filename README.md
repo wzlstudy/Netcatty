@@ -385,7 +385,7 @@ For declarative installs, add the Netcatty flake as an input and use `inputs.net
 
 ### Prerequisites
 - Rust 1.100.1 (rustup), CMake, Python 3.11+, Node.js 24+, npm
-- macOS, Windows 10+, or Linux
+- macOS 12+, Windows 10+, or Linux
 
 ### Development
 

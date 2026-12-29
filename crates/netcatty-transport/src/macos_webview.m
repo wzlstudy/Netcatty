@@ -76,6 +76,7 @@ static NSURL *netcatty_logical_url(NSURL *url) {
 }
 
 static void netcatty_configure_page_route(WKWebsiteDataStore *store, NSString *host, uint16_t port) {
+#ifdef __MAC_14_0
     if (@available(macOS 14.0, *)) {
         if (host.length == 0 || port == 0) { store.proxyConfigurations = @[]; return; }
         char service[16];
@@ -85,6 +86,10 @@ static void netcatty_configure_page_route(WKWebsiteDataStore *store, NSString *h
         nw_proxy_config_set_failover_allowed(proxy,false);
         store.proxyConfigurations=@[proxy];
     }
+#else
+    // Older SDKs (macOS 12 / Xcode 14.2) cannot route per-store proxies.
+    (void)store; (void)host; (void)port;
+#endif
 }
 
 #import "macos_browser_downloads.h"
@@ -609,7 +614,9 @@ static NSString *const netcattyIconScript =
 // MARK: - C FFI Surface
 
 bool netcatty_webview_supports_proxy(void) {
+#ifdef __MAC_14_0
     if (@available(macOS 14.0, *)) return true;
+#endif
     return false;
 }
 

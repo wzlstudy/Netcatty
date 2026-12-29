@@ -4,15 +4,37 @@ use super::*;
 use std::process::Command;
 
 const BUILD: &str = ".netcatty-signed-build";
+const AD_HOC_REQUIREMENT: &str = "-R=identifier \"com.netcatty.app\"";
+
+fn verifies(app: &Path, requirement: &str) -> bool {
+    Command::new("/usr/bin/codesign")
+        .args(["--verify", "--strict", "--deep", requirement])
+        .arg(app)
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+fn ad_hoc_signed(app: &Path) -> io::Result<bool> {
+    let output = Command::new("/usr/bin/codesign")
+        .args(["-d", "--verbose=4"])
+        .arg(app)
+        .output()?;
+    let text = String::from_utf8_lossy(&output.stderr);
+    Ok(output.status.success()
+        && text.lines().any(|line| line == "Signature=adhoc")
+        && text.lines().any(|line| line == "TeamIdentifier=not set"))
+}
 
 pub(crate) fn fingerprint(app: &Path) -> io::Result<String> {
-    if !directory(app)?
-        || !Command::new("/usr/bin/codesign")
-            .args(["--verify", "--strict", "--deep", install::REQUIREMENT])
-            .arg(app)
-            .stderr(std::process::Stdio::null())
-            .status()?
-            .success()
+    if !directory(app)? {
+        return Err(Error::other("Untrusted Netcatty application"));
+    }
+    // Official releases carry the Developer ID signature. Locally built
+    // preview bundles are only ad-hoc signed, so accept those when they still
+    // declare the app identifier; upgrades keep requiring the official seal.
+    if !verifies(app, install::REQUIREMENT)
+        && !(verifies(app, AD_HOC_REQUIREMENT) && ad_hoc_signed(app)?)
     {
         return Err(Error::other("Untrusted Netcatty application"));
     }

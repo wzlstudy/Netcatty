@@ -34,6 +34,11 @@ WORK = BUILD / TARGET
 PREFIX = WORK / "install"
 JOBS = str(min(6, os.cpu_count() or 2))
 ENV = dict(os.environ, PKG_CONFIG_PATH="", PKG_CONFIG_LIBDIR=str(PREFIX / "lib/pkgconfig"), SOURCE_DATE_EPOCH="1764547200")
+if OS == "darwin":
+    # Match the app's macOS 12 floor; clang otherwise records the build host's version.
+    ENV["MACOSX_DEPLOYMENT_TARGET"] = "12.0"
+    for key in ("CFLAGS", "CXXFLAGS", "OBJCFLAGS", "LDFLAGS"):
+        ENV[key] = " ".join([*ENV.get(key, "").split(), "-mmacosx-version-min=12.0"])
 # Use the three compiled utilities and OS libraries. Disable discovery of host
 # multimedia packages that would make the generated binaries nonportable.
 FFMPEG = [
@@ -96,11 +101,20 @@ def component(name, args):
         run(["make", "install"], **opts)
     stamp.write_text(signature)
 
+def macos_minimum_version(binary):
+    shown = run(["/usr/bin/vtool", "-show-build", binary], capture_output=True, text=True).stdout
+    match = re.search(r"\bminos (\d+(?:\.\d+)+)", shown) or re.search(r"^\s+version (\d+(?:\.\d+)+)", shown, re.MULTILINE)
+    if not match:
+        raise RuntimeError(f"{binary.name} has no macOS minimum version")
+    return tuple(int(part) for part in match.group(1).split("."))
+
 def verify(path):
     bins = [path / (tool + SUFFIX) for tool in TOOLS]
     for binary in bins:
         run([binary, "-version"], stdout=subprocess.DEVNULL)
         if OS == "darwin":
+            if macos_minimum_version(binary) > (12, 0):
+                raise RuntimeError(f"{binary.name} requires a newer macOS than 12.0")
             lines = run(["otool", "-L", binary], capture_output=True, text=True).stdout.splitlines()[1:]
             for line in lines:
                 dep = line.strip().split(" (",1)[0]
@@ -163,7 +177,8 @@ def main():
     WORK.mkdir(parents=True, exist_ok=True)
     PREFIX.mkdir(parents=True, exist_ok=True)
     independent = {
-        "libvpx-1.15.2": ["--disable-examples", "--disable-tools", "--disable-docs", "--disable-unit-tests", "--enable-pic", "--disable-shared"],
+        "libvpx-1.15.2": ["--disable-examples", "--disable-tools", "--disable-docs", "--disable-unit-tests", "--enable-pic", "--disable-shared",
+                          *(["--extra-cflags=-mmacosx-version-min=12.0", "--extra-ldflags=-mmacosx-version-min=12.0"] if OS == "darwin" else [])],
         "opus-1.6.1": ["--disable-shared", "--enable-static", "--disable-extra-programs", "--disable-doc", "--disable-dred", "--disable-osce"],
         "SDL2-2.32.10": ["--disable-shared", "--enable-static", "--disable-tests", "--disable-video", "--disable-render", "--disable-haptic", "--disable-joystick", "--disable-sensor"],
     }

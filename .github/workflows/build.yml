@@ -146,6 +146,8 @@ jobs:
       RELEASE_BUILD: ${{ needs.select-targets.outputs.release == 'true' }}
       TARGET_ID: ${{ matrix.target }}
       RUST_TOOLCHAIN: '1.100.1'
+      # Keep Rust and C/Objective-C outputs loadable on macOS 12.
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
       NATIVE_SUCCESSOR_LAB_SOURCE: ${{ inputs.native_successor_lab_source || false }}
       SIGNED_ZIP_ONLY_TEST: ${{ inputs.signed_zip_only_test || false }}
       # Keep release build directories out of the GitHub dependency cache.
@@ -414,6 +416,8 @@ jobs:
       QUICK_PREVIEW: ${{ needs.select-targets.outputs.quick_preview }}
       RELEASE_BUILD: ${{ needs.select-targets.outputs.release == 'true' }}
       RUST_TOOLCHAIN: '1.100.1'
+      # Keep Rust and C/Objective-C outputs loadable on macOS 12.
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
       NATIVE_SUCCESSOR_LAB_SOURCE: ${{ inputs.native_successor_lab_source || false }}
     steps:
       - uses: actions/checkout@v7.0.1

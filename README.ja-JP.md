@@ -345,7 +345,7 @@ nix run github:binaricat/Netcatty
 
 ### 前提条件
 - Rust 1.100.1 (rustup), CMake, Python 3.11+, Node.js 24+, npm
-- macOS、Windows 10+、または Linux
+- macOS 12+、Windows 10+、または Linux
 
 ### 開発
 

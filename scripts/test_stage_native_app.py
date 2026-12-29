@@ -167,6 +167,9 @@ class FontLicenseTests(unittest.TestCase):
         self.assertEqual((contents / 'Resources/licenses/OpenSSL/LICENSE.txt').read_text(), 'OpenSSL notice')
         change, = [c.args[0] for c in calls if '-change' in c.args[0]]
         self.assertEqual(change[change.index('-change') + 2], '@loader_path/libcrypto.dylib')
+        floors = [c.args[0] for c in calls if c.args[0][:3] == ['/usr/bin/vtool', '-set-build-version', 'macos']]
+        self.assertEqual(len(floors), 2)
+        self.assertTrue(all(floor[3] == '12.0' and floor[4] == '12.0' for floor in floors))
         probe, = [c for c in calls if '--check-bundled-assets' in c.args[0]]
         self.assertEqual(probe.kwargs['env']['PATH'], '')
 
@@ -187,6 +190,7 @@ class FontLicenseTests(unittest.TestCase):
         self.assertEqual(info['CFBundleName'], 'Netcatty')
         self.assertEqual(info['CFBundleExecutable'], 'Netcatty')
         self.assertEqual(info['NetcattyNativeRuntime'], 'gpui')
+        self.assertEqual(info['LSMinimumSystemVersion'], '12.0')
         self.assertTrue((self.output / 'Contents/MacOS/Netcatty').is_file())
         self.assertFalse((self.output / 'Contents/MacOS/netcatty-gpui').exists())
         self.assertEqual(info['CFBundleShortVersionString'], '1.0.0')
